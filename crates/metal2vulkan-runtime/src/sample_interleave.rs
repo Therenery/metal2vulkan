@@ -1127,7 +1127,9 @@ impl InterleaveCopy {
     pub(super) unsafe fn record(&self, raw: &ash::Device, command_buffer: vk::CommandBuffer) {
         // Workaround for Intel Arc (Windows Vulkan 32.0.101.9175) TDR / VK_ERROR_DEVICE_LOST
         // when executing InterleaveCopy steps on MSAA buffer<->texture copies.
-        if true {
+        if std::env::var("METAL2VULKAN_SKIP_INTERLEAVE")
+            .is_ok_and(|v| matches!(v.trim(), "1" | "true" | "yes" | "on"))
+        {
             let _ = (raw, command_buffer);
             return;
         }

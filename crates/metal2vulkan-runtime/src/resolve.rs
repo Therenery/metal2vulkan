@@ -483,7 +483,11 @@ pub(super) fn color(
         // SAFETY: every member of the union is four 32-bit values; any bits are a valid `u32`.
         resolve.clear = Some(unsafe { clear.uint32 });
     }
-    resolve.shader = color_resolve::of_attachment(device, source)?;
+    if !std::env::var("METAL2VULKAN_HW_RESOLVE")
+        .is_ok_and(|v| matches!(v.trim(), "1" | "true" | "yes" | "on"))
+    {
+        resolve.shader = color_resolve::of_attachment(device, source)?;
+    }
     Ok(Some(resolve))
 }
 
