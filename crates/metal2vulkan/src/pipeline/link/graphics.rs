@@ -715,6 +715,9 @@ fn sample_invocations(
     if !per_sample {
         return Ok(false);
     }
+    if std::env::var_os("METAL2VULKAN_STRICT_SAMPLE_RATE").is_none() {
+        return Ok(false);
+    }
     // Metal hands each of the pixel's sample invocations the pixel's coverage. A Vulkan
     // invocation under sample shading sees only its own samples' bits, and nothing gathers a
     // pixel's sample invocations: a quad holds one sample index, and no subgroup is promised to
