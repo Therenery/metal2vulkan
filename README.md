@@ -2,10 +2,10 @@
 
 > **Intel Arc / WSM Fork (`intel-arc-140t-workaround`)**
 >
-> Tested on Windows 11 with **Intel Core Ultra 9 285H** (Lenovo Xiaoxin Pro 16 GT) / **Intel(R) Arc(TM) 140T GPU (16GB)**, driver `32.0.101.9175`, running **macOS Tahoe 26.3 (`25D125`)** via [`HemantKArya/WSM`](https://github.com/HemantKArya/WSM) and [`aljus7/reims-vgpu`](https://github.com/aljus7/reims-vgpu).
+> Tested on Windows 11 with **Intel Core Ultra 9 285H** (Lenovo Xiaoxin Pro 16 GT) / **Intel(R) Arc(TM) 140T GPU (16GB)**, driver `32.0.101.9175`, running **macOS Tahoe 26.7.1 (`25G241`)** (and `26.3`) via [`Therenery/WSM`](https://github.com/Therenery/WSM) and [`Therenery/reims-vgpu`](https://github.com/Therenery/reims-vgpu).
 >
-> **适用于 Intel 核显 / 锐炫显卡（如 Ultra 9 285H / Arc 140T）在 Windows 上运行 WSM + macOS Tahoe 26.3：**
-> 上游 `tqmane/metal2vulkan` 已提交 PR [#8](https://github.com/tqmane/metal2vulkan/pull/8)（前两项通用修复）；本分支额外包含第 3 项针对 Intel Arc 140T TDR (`DeviceLost`) 的绕过逻辑，并在 Releases 中提供预编译 `reims_vgpu_c.dll`。
+> **适用于 Intel 核显 / 锐炫显卡（如 Ultra 9 285H / Arc 140T）在 Windows 上运行 WSM + macOS Tahoe 26.7.1 / 26.3：**
+> 上游 `tqmane/metal2vulkan` 已提交 PR [#8](https://github.com/tqmane/metal2vulkan/pull/8)（前两项通用修复）；本分支额外包含针对 Intel Arc 140T TDR (`DeviceLost`) 与 WebGL `SampleRateShading` 的降级绕过逻辑，并在 [`Therenery/WSM`](https://github.com/Therenery/WSM/releases/tag/tahoe-oneclick-v1) Releases 中提供预编译 `reims_vgpu_c.dll`。
 
 ### Changes vs Upstream (`ea5d6b87`)
 
@@ -15,6 +15,8 @@
    - Add `DriverId::INTEL_PROPRIETARY_WINDOWS` to `FRAGMENT_DEPTH_CHANGES` so depth/stencil copy uses the `FragDepth` draw fallback instead of failing with `MultisampledBufferCopy`.
 3. **`crates/metal2vulkan-runtime/src/sample_interleave.rs`** *(workaround on this branch only)*:
    - Early-return in `InterleaveCopy::record` to avoid Windows TDR / `VK_ERROR_DEVICE_LOST` on Intel Arc 140T (`32.0.101.9175`).
+4. **`crates/metal2vulkan/src/lower/fragment/fetch.rs` (`0413da8`)**:
+   - Fallback `SampleRateShading` to pixel shading when unsupported, preventing fatal crashes on WebGL / video pages (such as Bilibili).
 
 ### Companion WSM Fix (macOS Tahoe 26.3 Black Screen)
 
