@@ -80,6 +80,11 @@ impl DeviceProfile {
         &self.fields.fragment
     }
 
+    /// The framebuffer-fetch ordering policy the profile was built with.
+    pub fn framebuffer_fetch_policy(&self) -> FramebufferFetchPolicy {
+        self.fields.framebuffer_fetch
+    }
+
     /// The image and sampler capabilities the profile enables.
     pub fn images(&self) -> &ImageCaps {
         &self.fields.images
