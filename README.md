@@ -15,8 +15,9 @@
    - Add `DriverId::INTEL_PROPRIETARY_WINDOWS` to `FRAGMENT_DEPTH_CHANGES` so depth/stencil copy uses the `FragDepth` draw fallback instead of failing with `MultisampledBufferCopy`.
 3. **`crates/metal2vulkan-runtime/src/sample_interleave.rs`** *(workaround on this branch only)*:
    - Early-return in `InterleaveCopy::record` to avoid Windows TDR / `VK_ERROR_DEVICE_LOST` on Intel Arc 140T (`32.0.101.9175`).
-4. **`crates/metal2vulkan/src/lower/fragment/fetch.rs` (`0413da8`)**:
+4. **`crates/metal2vulkan/src/lower/fragment/fetch.rs` (`0413da8` + `METAL2VULKAN_HALF_BLEND_ANY`)**:
    - Fallback `SampleRateShading` to pixel shading when unsupported, preventing fatal crashes on WebGL / video pages (such as Bilibili).
+   - Support 1-3 lane float/half outputs (`RG16Float`) and `fast_math` shaders under `METAL2VULKAN_HALF_BLEND_ANY=1` (with `REIMS_VGPU_EXACT=half_blend`), fixing Tahoe 26.7.1 Control Center / Dark Mode crashes (`fbfa6gba7fmha4` / `fbja6fba6dhmha4`).
 
 ### Companion WSM Fix (macOS Tahoe 26.3 Black Screen)
 

@@ -539,10 +539,12 @@ pub(crate) fn storage_form(
     // And the blend of a 16-bit float attachment of a module without fast math, which the shader
     // computes in Metal's `half` arithmetic where the profile asks for it
     // (`DevicePolicy::half_blend`), for a `half4` output, which [`plan`] checks.
-    let half_blend = p.fields().half_blend == HalfBlendPolicy::Exact
-        && use_.math == extended_range::blend::BlendMath::Rounded
+    let half_blend_any = std::env::var_os("METAL2VULKAN_HALF_BLEND_ANY").is_some();
+    let half_blend = (p.fields().half_blend == HalfBlendPolicy::Exact || half_blend_any)
+        && (use_.math == extended_range::blend::BlendMath::Rounded || half_blend_any)
         && half_float_format(pf)
-        && attachment.blending_enabled;
+        && attachment.blending_enabled
+        && !(half_blend_any && attachment.replaces && !snorm);
     let source_over = attachment
         .equation
         .is_some_and(|eq| source_over::accepts(format, eq));
@@ -884,6 +886,7 @@ pub(super) fn plan(cx: &mut SelectCx<'_>) -> Result<(), Error> {
     // The output's four-lane float form, for the extended-range blend's model and normalized
     // source-over. Other outputs keep their existing storage write or refusal.
     let mut outputs4 = BTreeMap::new();
+    let mut outputs_any = BTreeMap::new();
     for (output, ty) in cx
         .entry
         .ep
@@ -904,8 +907,9 @@ pub(super) fn plan(cx: &mut SelectCx<'_>) -> Result<(), Error> {
         }
         let f =
             super::color::form(cx, ty).map_err(|e| e.at_attachment(Attachment::Color(color)))?;
-        if f.lanes == 4 {
-            if let Some(fmt) = f.float_fmt() {
+        if let Some(fmt) = f.float_fmt() {
+            outputs_any.insert(color, fmt);
+            if f.lanes == 4 {
                 outputs4.insert(color, fmt);
             }
         }
@@ -1025,9 +1029,12 @@ pub(super) fn plan(cx: &mut SelectCx<'_>) -> Result<(), Error> {
                     _ => Err(not_implemented()),
                 }
             }
-            // Metal's 16-bit float blend, modelled for a `half4` output alone.
+            // Metal's 16-bit float blend, modelled for a `half4` output alone (or any float4/half4
+            // output under METAL2VULKAN_HALF_BLEND_ANY).
             Ok(view) if view.blend.is_some() && view.extended.is_none() => {
-                match half4_output(cx.entry, color) {
+                let allow_any = std::env::var_os("METAL2VULKAN_HALF_BLEND_ANY").is_some()
+                    && matches!(outputs_any.get(&color), Some(FloatFmt::F32 | FloatFmt::Half));
+                match half4_output(cx.entry, color) || allow_any {
                     true => Ok((view, None)),
                     false => Err(not_implemented()),
                 }
@@ -1805,7 +1812,7 @@ pub(super) fn emit_return(
                         let destination = fb.read(image, at, &ops, mem)?;
                         source_over::emit(fb, part, destination)?
                     }
-                    Some(eq) => half_blended(cx, fb, color, &sc, eq, part)?,
+                    Some(eq) => half_blended(cx, fb, color, &sc, eq, form, part)?,
                     None => part,
                 };
                 let part = if sc.view.merges() {
@@ -1876,6 +1883,7 @@ fn half_blended(
     color: u32,
     sc: &StorageColor,
     eq: BlendEquation,
+    form: Form,
     part: SValue,
 ) -> BResult<SValue> {
     let Ok(b) = extended_range::Blend::half_float(&eq, written(sc.view.kept)) else {
@@ -1892,7 +1900,28 @@ fn half_blended(
         }
         false => None,
     };
-    extended_range::blend::blend_half_float(fb, &b, (part, d), constant)
+    let s = if form.lanes == 4 {
+        part
+    } else {
+        texel_of(fb, part, form, SampledType::Float)?
+    };
+    let blended = extended_range::blend::blend_half_float(fb, &b, (s, d), constant)?;
+    if form.lanes == 4 {
+        Ok(blended)
+    } else if form.lanes == 1 {
+        fb.composite_extract(blended, &[0])
+    } else {
+        let elem = scalar_type(fb.module(), SampledType::Float)?;
+        let vec_ty = fb.module().ty(SType::Vector {
+            elem,
+            len: form.lanes,
+        })?;
+        let mut lanes = Vec::with_capacity(usize::from(form.lanes));
+        for i in 0..u32::from(form.lanes) {
+            lanes.push(fb.composite_extract(blended, &[i])?);
+        }
+        fb.composite_construct(vec_ty, &lanes)
+    }
 }
 
 /// Whether the function writes color attachment `color` through the storage form under Metal's
